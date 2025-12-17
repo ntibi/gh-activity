@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DAYS="${1:-1}"
+MATCH="${2:-}"
+
+USER=(gh api user --jq '.name')
+
+BOLD='\033[1m'
+DIM='\033[2m'
+YELLOW='\033[33m'
+CYAN='\033[36m'
+BLUE='\033[34m'
+RESET='\033[0m'
+CR='\r'
+CLEAR_LINE='\033[K'
+
+SINCE=$(date -d "-${DAYS} days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -v-${DAYS}d +%Y-%m-%dT%H:%M:%SZ)
+
+list_repos() {
+    gh api "/user/repos?per_page=100&affiliation=owner,collaborator,organization_member" --paginate \
+        --jq '.[].full_name'
+}
+
+list_merged_commits() {
+    echo -n -e "${CR}${CLEAR_LINE}${DIM}checking: $1${RESET}" >&2
+    local repo="$1"
+    local default_branch
+    default_branch=$(gh repo view "$repo" --json defaultBranchRef -q '.defaultBranchRef.name' 2>/dev/null) || return 0
+
+    local raw_json commits
+    raw_json=$(gh api "repos/${repo}/commits?sha=${default_branch}&author=${USER}&since=${SINCE}&per_page=100" 2>/dev/null) || return 0
+    commits=$(echo "$raw_json" | jq -r --arg y "$YELLOW" --arg c "$CYAN" --arg r "$RESET" \
+        '.[] | "\($y)\(.sha[0:7])\($r) \($c)\(.commit.committer.date[0:10])\($r) \(.commit.message | split("\n")[0])"')
+
+    [[ -n "$commits" ]] && echo -e "${CR}${CLEAR_LINE}${BOLD}${BLUE}${repo}${RESET} ${DIM}(${default_branch})${RESET}\n${commits}\n"
+    return 0
+}
+
+repos=$(list_repos)
+for repo in $repos; do
+    [[ -z "$MATCH" || "$repo" == *"$MATCH"* ]] && list_merged_commits "$repo"
+done
+echo
