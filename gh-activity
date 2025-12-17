@@ -4,7 +4,7 @@ set -euo pipefail
 DAYS="${1:-1}"
 MATCH="${2:-}"
 
-USER=(gh api user --jq '.name')
+USER=$(gh api user --jq '.name')
 
 BOLD='\033[1m'
 DIM='\033[2m'
